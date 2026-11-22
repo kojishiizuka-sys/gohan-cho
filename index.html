@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e2572b">
+<title>ごはん帖</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&family=Noto+Sans+JP:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 台所の手帳。気取らず、毎日続けられる軽さ
+   IDEA: 日付ごとに写真を貼っていく食卓アルバム
+   PICTURE: 写真のタイル一覧そのもの
+   COLOUR and TYPE: 白地＋墨色、柿色のアクセント、藍を補助。Zen Maru Gothic＋Noto Sans JP
+   LAYOUT: 上に検索と「久しぶり」ヒント、下に日付見出し＋写真グリッド。右下に追加ボタン */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfaf7,#171412);--card:light-dark(#fff,#221e1b);--ink:light-dark(#1f1a17,#f1ebe5);
+--sub:light-dark(#6d635c,#a89d94);--line:light-dark(#e8e2da,#3a332e);--acc:#e2572b;--acc2:light-dark(#2f5266,#8fb4c9);
+--chip:light-dark(#f2ede6,#2c2622)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zen Maru Gothic","Noto Sans JP",sans-serif;margin:0;line-height:1.2}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px 120px}
+header.top{display:flex;align-items:center;gap:12px;padding:20px 0 12px}
+header.top h1{font-size:32px;flex:1}
+header.top h1 span{color:var(--acc)}
+.count{color:var(--sub);font-size:14px}
+.search{display:flex;gap:8px;margin:4px 0 12px}
+.search input{flex:1;height:46px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--card);font-size:16px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hint{margin:16px 0 4px;padding:14px;border-radius:14px;background:var(--chip)}
+.hint h3{font-size:15px;margin-bottom:8px}
+.hint .chips{flex-wrap:wrap;overflow:visible}
+.hint .chip small{color:var(--sub);margin-left:6px}
+.day{margin-top:24px}
+.day h2{font-size:19px;display:flex;align-items:baseline;gap:8px;border-top:2px solid var(--ink);padding-top:8px}
+.day h2 small{font-family:"Noto Sans JP";font-size:13px;color:var(--sub);font-weight:400}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.tile{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--chip);box-shadow:0 1px 2px #0002}
+.tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
+.tile:hover img{transform:scale(1.04)}
+.tile .cap{position:absolute;inset:auto 0 0 0;padding:22px 10px 8px;background:linear-gradient(transparent,#000b);color:#fff;font-size:13px;text-align:left;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.empty{text-align:center;color:var(--sub);padding:60px 16px}
+.empty b{display:block;font-family:"Zen Maru Gothic";font-size:22px;color:var(--ink);margin-bottom:6px}
+.fab{position:fixed;right:max(20px,calc(50vw - 460px));bottom:24px;height:58px;padding:0 24px;border-radius:29px;border:0;background:var(--acc);color:#fff;font-weight:600;font-size:17px;box-shadow:0 6px 18px #e2572b55}
+.bar{display:flex;align-items:center;gap:8px;padding:16px 0}
+.bar h1{font-size:22px;flex:1}
+.btn{height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.del{color:#c0392b}
+.photo-pick{display:block;width:100%;aspect-ratio:4/3;border:2px dashed var(--line);border-radius:14px;background:var(--card);overflow:hidden;position:relative;padding:0}
+.photo-pick img{width:100%;height:100%;object-fit:cover}
+.photo-pick span{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub)}
+label.f{display:block;font-size:14px;color:var(--sub);margin:18px 0 6px}
+.in{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);font-size:16px}
+textarea.in{height:auto;min-height:96px;padding:10px 12px;resize:vertical}
+.dish{display:grid;grid-template-columns:minmax(0,1fr) 8.5em 44px;gap:6px;margin-bottom:6px}
+.dish button{border:1px solid var(--line);background:var(--card);border-radius:10px;font-size:20px;color:var(--sub)}
+.add{margin-top:4px;color:var(--acc2);background:none;border:0;height:40px;padding:0;font-weight:600}
+.detail img.hero{width:100%;max-height:70vh;object-fit:contain;border-radius:14px;background:var(--chip)}
+.detail .date{font-size:15px;color:var(--sub);margin-top:14px}
+.dlist{list-style:none;padding:0;margin:8px 0 0}
+.dlist li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:18px}
+.dlist li .cat{font-size:12px;padding:2px 8px;border-radius:8px;background:var(--chip);color:var(--sub);white-space:nowrap}
+.dlist li .past{margin-left:auto;font-size:13px;color:var(--acc2);white-space:nowrap}
+.comment{white-space:pre-wrap;margin-top:16px;padding:14px;border-radius:12px;background:var(--chip)}
+.actions{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.modal{position:fixed;inset:0;background:#0007;display:grid;place-items:center;padding:16px;z-index:9}
+.modal>div{background:var(--card);border-radius:16px;padding:20px;max-width:360px;width:100%}
+.modal p{margin:0 0 16px}
+.modal .actions{justify-content:flex-end;margin:0}
+.note{font-size:13px;color:var(--sub);margin-top:28px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:600px){header.top h1{font-size:28px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dish{grid-template-columns:minmax(0,1fr) 7.5em 44px}}
+@media(prefers-reduced-motion:reduce){.tile img{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="importFile" accept="application/json" hidden>
+<div id="modal"></div>
+<script>
+{
+const CATS=['主菜','副菜','汁物','ご飯・麺・パン','おやつ','その他'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=$('#app');
+let meals=[],state={view:'list',q:'',cat:'',id:null,draft:null};
+const urls=new Map();
+const photoURL=m=>{if(!m.photo)return'';if(!urls.has(m.id))urls.set(m.id,URL.createObjectURL(m.photo));return urls.get(m.id)};
+const dropURL=id=>{if(urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id)}};
+
+/* ---- 保存（IndexedDB。使えない環境ではメモリのみ） ---- */
+let db=null;
+const openDB=()=>new Promise(res=>{try{const r=indexedDB.open('gohan-cho',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('meals',{keyPath:'id'});
+ r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+const tx=(mode,fn)=>new Promise((res,rej)=>{if(!db)return res();const t=db.transaction('meals',mode);const s=t.objectStore('meals');const r=fn(s);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)});
+const loadAll=async()=>{if(!db)return;meals=await tx('readonly',s=>s.getAll())||[]};
+const put=async m=>{const i=meals.findIndex(x=>x.id===m.id);i<0?meals.push(m):meals[i]=m;dropURL(m.id);await tx('readwrite',s=>s.put(m))};
+const del=async id=>{meals=meals.filter(m=>m.id!==id);dropURL(id);await tx('readwrite',s=>s.delete(id))};
+
+/* ---- 日付 ---- */
+const today=()=>{const d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return d.toLocaleDateString('sv')};
+const W='日月火水木金土';
+const fmtDate=s=>{const d=new Date(s+'T00:00');return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${W[d.getDay()]}）`};
+const daysAgo=s=>Math.round((new Date(today()+'T00:00')-new Date(s+'T00:00'))/864e5);
+const agoText=n=>n<=0?'今日':n===1?'昨日':n<30?`${n}日前`:n<365?`${Math.floor(n/30)}か月前`:`${Math.floor(n/365)}年前`;
+
+/* ---- 料理ごとの集計（いつ・何回作ったか） ---- */
+const stats=()=>{const m=new Map();for(const x of meals)for(const d of x.dishes){const k=d.name.trim();if(!k)continue;
+ const s=m.get(k)||{name:k,cat:d.cat,n:0,last:'0000'};s.n++;if(x.date>s.last)s.last=x.date;m.set(k,s)}return m};
+
+/* ---- 画像を縮小してから保存（スマホの写真は大きいため） ---- */
+const shrink=file=>new Promise(res=>{const img=new Image();const u=URL.createObjectURL(file);
+ img.onload=()=>{const max=1400,r=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');
+  c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  URL.revokeObjectURL(u);c.toBlob(b=>res(b||file),'image/jpeg',.82)};
+ img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u});
+
+/* ---- 画面：一覧 ---- */
+function viewList(){
+ const q=state.q.trim().toLowerCase();
+ const hit=meals.filter(m=>(!state.cat||m.dishes.some(d=>d.cat===state.cat))&&
+  (!q||m.dishes.some(d=>d.name.toLowerCase().includes(q))||(m.comment||'').toLowerCase().includes(q)))
+  .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt);
+ const byDay=[];for(const m of hit){const g=byDay.at(-1);g&&g.date===m.date?g.items.push(m):byDay.push({date:m.date,items:[m]})}
+ const st=[...stats().values()];
+ const old=st.filter(s=>daysAgo(s.last)>=14&&(!state.cat||s.cat===state.cat)).sort((a,b)=>b.n-a.n||a.last.localeCompare(b.last)).slice(0,10);
+ app.innerHTML=`
+ <header class="top"><h1>ごはん<span>帖</span></h1><span class="count">${meals.length}食</span></header>
+ <div class="search"><input id="q" type="search" placeholder="料理名・コメントで探す" value="${esc(state.q)}"></div>
+ <div class="chips">${['',...CATS].map(c=>`<button class="chip" data-cat="${c}" aria-pressed="${state.cat===c}">${c||'すべて'}</button>`).join('')}</div>
+ ${old.length&&!q?`<div class="hint"><h3>しばらく作っていない料理</h3><div class="chips">${old.map(s=>`<button class="chip" data-q="${esc(s.name)}">${esc(s.name)}<small>${agoText(daysAgo(s.last))}・${s.n}回</small></button>`).join('')}</div></div>`:''}
+ ${byDay.length?byDay.map(g=>`<section class="day"><h2>${fmtDate(g.date)}<small>${agoText(daysAgo(g.date))}</small></h2>
+  <div class="grid">${g.items.map(m=>`<button class="tile" data-id="${m.id}" aria-label="${esc(m.dishes.map(d=>d.name).join('、'))}">
+   ${m.photo?`<img src="${photoURL(m)}" alt="" loading="lazy">`:''}<span class="cap">${esc(m.dishes.map(d=>d.name).join('・'))}</span></button>`).join('')}</div></section>`).join('')
+  :`<div class="empty">${meals.length?'<b>見つかりませんでした</b>検索語や分類を変えてみてください':'<b>まだ記録がありません</b>右下の「＋ 記録する」から、今日のごはんの写真を登録しましょう'}</div>`}
+ <div class="note">データはこの端末のブラウザ内に保存されます。
+  <div class="tools"><button class="btn" id="exp">バックアップを書き出す</button><button class="btn" id="imp">バックアップを読み込む</button></div></div>
+ <button class="fab" id="new">＋ 記録する</button>`;
+ const qi=$('#q');qi.oninput=()=>{state.q=qi.value;const p=qi.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
+ app.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{state.cat=b.dataset.cat;render()});
+ app.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{state.q=b.dataset.q;render()});
+ app.querySelectorAll('.tile').forEach(b=>b.onclick=()=>go('detail',b.dataset.id));
+ $('#new').onclick=()=>go('form');
+ $('#exp').onclick=exportData;$('#imp').onclick=()=>$('#importFile').click();
+}
+
+/* ---- 画面：詳細 ---- */
+function viewDetail(){
+ const m=meals.find(x=>x.id===state.id);if(!m)return go('list');
+ const st=stats();
+ app.innerHTML=`<div class="bar"><button class="btn" id="back">← 一覧</button><h1></h1></div>
+ <div class="detail">${m.photo?`<img class="hero" src="${photoURL(m)}" alt="">`:''}
+ <div class="date">${fmtDate(m.date)}</div>
+ <ul class="dlist">${m.dishes.map(d=>{const s=st.get(d.name.trim());return `<li><span class="cat">${esc(d.cat)}</span><span>${esc(d.name)}</span>${s&&s.n>1?`<button class="past chip" data-q="${esc(d.name)}">これまで${s.n}回</button>`:''}</li>`}).join('')}</ul>
+ ${m.comment?`<div class="comment">${esc(m.comment)}</div>`:''}
+ <div class="actions"><button class="btn pri" id="edit">編集</button><button class="btn" id="again">この献立をもう一度記録</button><button class="btn del" id="rm">削除</button></div></div>`;
+ $('#back').onclick=()=>go('list');
+ $('#edit').onclick=()=>go('form',m.id);
+ $('#again').onclick=()=>{state.draft={id:null,date:today(),photo:null,dishes:m.dishes.map(d=>({...d})),comment:''};state.view='form';render()};
+ $('#rm').onclick=()=>confirmBox('この記録を削除しますか？元に戻せません。',async()=>{await del(m.id);go('list')});
+ app.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{state.q=b.dataset.q;go('list')});
+}
+
+/* ---- 画面：入力・編集 ---- */
+function viewForm(){
+ const d=state.draft;const isEdit=!!d.id;
+ const names=[...stats().keys()];
+ app.innerHTML=`<div class="bar"><button class="btn" id="cancel">キャンセル</button><h1>${isEdit?'記録を編集':'ごはんを記録'}</h1><button class="btn pri" id="save">保存</button></div>
+ <button class="photo-pick" id="pick">${d.photo?`<img src="${d.previewURL}" alt="選んだ写真">`:'<span>タップして写真を撮る・選ぶ</span>'}</button>
+ <label class="f" for="date">日付</label><input class="in" type="date" id="date" value="${d.date}">
+ <label class="f">料理名と分類</label><div id="dishes">${d.dishes.map((x,i)=>`<div class="dish">
+  <input class="in" list="names" data-i="${i}" data-k="name" value="${esc(x.name)}" placeholder="例：肉じゃが">
+  <select class="in" data-i="${i}" data-k="cat">${CATS.map(c=>`<option ${c===x.cat?'selected':''}>${c}</option>`).join('')}</select>
+  <button data-rm="${i}" aria-label="この料理を消す" ${d.dishes.length<2?'disabled':''}>×</button></div>`).join('')}</div>
+ <datalist id="names">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+ <button class="add" id="addDish">＋ 料理を追加</button>
+ <label class="f" for="comment">コメント</label><textarea class="in" id="comment" placeholder="味付け・反応・次はこうしたい など">${esc(d.comment)}</textarea>`;
+ const sync=()=>{d.date=$('#date').value||today();d.comment=$('#comment').value;
+  app.querySelectorAll('#dishes [data-k]').forEach(el=>d.dishes[el.dataset.i][el.dataset.k]=el.value)};
+ app.querySelectorAll('#dishes input[data-k=name]').forEach(el=>el.onchange=()=>{const s=stats().get(el.value.trim());if(s){d.dishes[el.dataset.i].cat=s.cat;el.nextElementSibling.value=s.cat}});
+ $('#pick').onclick=()=>{sync();$('#file').click()};
+ $('#addDish').onclick=()=>{sync();d.dishes.push({name:'',cat:'副菜'});render();app.querySelectorAll('#dishes input[data-k=name]')[d.dishes.length-1].focus()};
+ app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{sync();d.dishes.splice(+b.dataset.rm,1);render()});
+ $('#cancel').onclick=()=>go(isEdit?'detail':'list',d.id);
+ $('#save').onclick=async()=>{sync();d.dishes=d.dishes.map(x=>({name:x.name.trim(),cat:x.cat})).filter(x=>x.name);
+  if(!d.photo&&!d.dishes.length){d.dishes=[{name:'',cat:'主菜'}];render();toast('写真か料理名を入れてください');return}
+  const old=meals.find(x=>x.id===d.id);
+  const m={id:d.id||crypto.randomUUID?.()||String(Date.now()),date:d.date,photo:d.photo,dishes:d.dishes,comment:d.comment.trim(),
+   createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
+  try{await put(m);go('detail',m.id)}catch(e){toast('保存できませんでした：'+e.message)}};
+}
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!state.draft)return;
+ const b=await shrink(f);if(state.draft.previewURL)URL.revokeObjectURL(state.draft.previewURL);
+ state.draft.photo=b;state.draft.previewURL=URL.createObjectURL(b);render()};
+
+/* ---- バックアップ（写真ごとJSONに） ---- */
+const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+async function exportData(){
+ const out=[];for(const m of meals)out.push({...m,photo:m.photo?await b2d(m.photo):null});
+ const blob=new Blob([JSON.stringify({app:'gohan-cho',v:1,meals:out})],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`gohan-cho-${today()}.json`;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('#importFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const j=JSON.parse(await f.text());let n=0;
+  for(const m of j.meals||[]){const photo=m.photo?await (await fetch(m.photo)).blob():null;await put({...m,photo});n++}
+  toast(`${n}件を読み込みました`);render()}catch(err){toast('読み込めませんでした')}};
+
+/* ---- 小物 ---- */
+function confirmBox(msg,ok){const md=$('#modal');md.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p><div class="actions"><button class="btn" id="mn">やめる</button><button class="btn pri" id="my">削除する</button></div></div></div>`;
+ $('#mn').onclick=()=>md.innerHTML='';$('#my').onclick=()=>{md.innerHTML='';ok()}}
+function toast(msg){const md=$('#modal');md.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p><div class="actions"><button class="btn pri" id="mok">OK</button></div></div></div>`;$('#mok').onclick=()=>md.innerHTML=''}
+function go(view,id){
+ if(view==='form'){const m=meals.find(x=>x.id===id);
+  state.draft=m?{id:m.id,date:m.date,photo:m.photo,previewURL:m.photo?URL.createObjectURL(m.photo):null,dishes:m.dishes.length?m.dishes.map(d=>({...d})):[{name:'',cat:'主菜'}],comment:m.comment||''}
+   :{id:null,date:today(),photo:null,dishes:[{name:'',cat:'主菜'}],comment:''}}
+ state.view=view;if(id)state.id=id;render();scrollTo(0,0)}
+function render(){({list:viewList,detail:viewDetail,form:viewForm})[state.view]()}
+
+(async()=>{db=await openDB();try{await loadAll()}catch(e){}render()})();
+}
+</script>
+</body>
