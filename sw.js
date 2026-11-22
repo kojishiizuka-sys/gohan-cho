@@ -1,16 +1,16 @@
 // オフラインでも開けるように、画面のファイルを保存しておく
 // ファイルを更新したら CACHE の番号を上げてください
-const CACHE = 'gohan-cho-v1';
+const CACHE = 'gohan-cho-v2';
 const ASSETS = [
   './',
   './index.html',
-  './css/style.css',
-  './js/app.js',
-  './js/config.js',
+  './style.css',
+  './app.js',
+  './config.js',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
 ];
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
