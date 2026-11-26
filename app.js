@@ -5,8 +5,10 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const CATS = ['主菜', '副菜', '汁物', 'ご飯・麺・パン', 'おやつ', 'その他'];
+const SLOTS = ['朝', '昼', '間食', '晩'];      // 1日の中での並び順
+const RECIPE_APP = '../family-recipe/';       // 定番レシピアプリの場所
 const BUCKET = 'meal-photos';
 const CACHE_KEY = 'gohan-cho-cache-v1';
 const VIEW_KEY = 'gohan-cho-view';
@@ -23,7 +25,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 const state = {
-  session: null, me: null, members: [], meals: [], loaded: false,
+  session: null, me: null, members: [], meals: [], recipes: [], loaded: false,
   q: '', cat: '', who: '',
   view: (() => { try { return localStorage.getItem(VIEW_KEY) || 'photo'; } catch { return 'photo'; } })(),
 };
@@ -40,6 +42,9 @@ function today() {
   return d.toLocaleDateString('sv');
 }
 const fmtDate = s => { const d = new Date(s + 'T00:00'); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${W[d.getDay()]}）`; };
+// 登録した時刻から 朝・昼・晩 を決める（4〜10時台:朝 11〜15時台:昼 それ以外:晩）
+function autoSlot() { const h = new Date().getHours(); return h >= 4 && h < 11 ? '朝' : h >= 11 && h < 16 ? '昼' : '晩'; }
+const slotOrder = s => { const i = SLOTS.indexOf(s); return i < 0 ? 9 : i; };
 const daysAgo = s => Math.round((new Date(today() + 'T00:00') - new Date(s + 'T00:00')) / 864e5);
 const agoText = n => n <= 0 ? '今日' : n === 1 ? '昨日' : n < 30 ? `${n}日前` : n < 365 ? `${Math.floor(n / 30)}か月前` : `${Math.floor(n / 365)}年前`;
 
@@ -59,17 +64,27 @@ async function fetchAllMeals() {
 }
 
 async function loadAll() {
-  const [m, meals] = await Promise.all([sb.from('members').select('*'), fetchAllMeals()]);
+  const [m, meals, r] = await Promise.all([
+    sb.from('members').select('*'),
+    fetchAllMeals(),
+    sb.from('recipes').select('id, title, category').is('deleted_at', null),
+  ]);
   if (m.error) throw m.error;
+  state.recipes = r.error ? [] : r.data;
   state.members = m.data;
   state.meals = meals.map(x => ({ ...x, dishes: Array.isArray(x.dishes) ? x.dishes : [] }))
-    .sort((a, b) => b.eaten_on.localeCompare(a.eaten_on) || String(b.created_at).localeCompare(String(a.created_at)));
+    .sort((a, b) => b.eaten_on.localeCompare(a.eaten_on) || slotOrder(a.meal_slot) - slotOrder(b.meal_slot)
+      || String(a.created_at).localeCompare(String(b.created_at)));
   const email = (state.session?.user?.email ?? '').toLowerCase();
   state.me = state.members.find(x => x.email.toLowerCase() === email) ?? state.me;
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ members: state.members, meals: state.meals, me: state.me })); } catch {}
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ members: state.members, meals: state.meals, me: state.me, recipes: state.recipes })); } catch {}
 }
 function loadCache() { try { return JSON.parse(localStorage.getItem(CACHE_KEY)); } catch { return null; } }
 
+// 定番レシピを料理名で探す（全角半角・空白の違いは無視）
+const norm = s => String(s ?? '').normalize('NFKC').replace(/\s/g, '').toLowerCase();
+const recipeByName = name => { const k = norm(name); return k ? state.recipes.find(r => norm(r.title) === k) : null; };
+const recipeById = id => state.recipes.find(r => r.id === id);
 const memberName = uid => state.members.find(m => m.user_id === uid)?.display_name ?? '';
 const photoFull = p => p ? `${p}.jpg` : '';
 const photoThumb = p => p ? `${p}_t.jpg` : '';
@@ -224,9 +239,10 @@ function viewList() {
     ? `<div class="grid">${g.items.map(m => `<button class="tile" data-id="${m.id}" aria-label="${esc(dishLabel(m))}">
         ${m.photo_path ? `<img data-path="${esc(photoThumb(m.photo_path))}" alt="" loading="lazy">` : ''}
         ${showWho && !state.who ? `<span class="who">${esc(memberName(m.created_by))}</span>` : ''}
+        ${m.meal_slot ? `<span class="slot">${esc(m.meal_slot)}</span>` : ''}
         <span class="cap">${esc(dishLabel(m))}</span></button>`).join('')}</div>`
     : `<ul class="rows">${g.items.map(m => `<li><button class="row" data-id="${m.id}">
-        <span class="who">${showWho ? esc(memberName(m.created_by)) : ''}</span>
+        <span class="who"><b>${esc(m.meal_slot || '')}</b>${showWho ? esc(memberName(m.created_by)) : ''}</span>
         <span class="names">${m.dishes.length ? m.dishes.map(d => `${esc(d.name)}<small>${esc(d.cat)}</small>`).join('') : '（料理名なし）'}</span>
         ${m.comment ? `<span class="cmt">${esc(m.comment)}</span>` : ''}</button></li>`).join('')}</ul>`;
 
@@ -274,9 +290,10 @@ function viewDetail(id) {
   app.innerHTML = `<div class="bar"><button class="btn" id="back">← 一覧</button><h1></h1></div>
   <div class="detail">
     ${m.photo_path ? `<img class="hero" data-path="${esc(photoFull(m.photo_path))}" alt="">` : ''}
-    <div class="date">${fmtDate(m.eaten_on)}${who ? `・${esc(who)}` : ''}</div>
+    <div class="date">${fmtDate(m.eaten_on)}${m.meal_slot ? `・${esc(m.meal_slot)}` : ''}${who ? `・${esc(who)}` : ''}</div>
     <ul class="dlist">${m.dishes.map(d => { const s = st.get((d.name || '').trim());
-      return `<li><span class="cat">${esc(d.cat)}</span><span>${esc(d.name)}</span>${s && s.n > 1 ? `<button class="past chip" data-q="${esc(d.name)}">これまで${s.n}回</button>` : ''}</li>`; }).join('')}</ul>
+      const r = d.recipe_id && recipeById(d.recipe_id);
+      return `<li><span class="cat">${esc(d.cat)}</span><span>${esc(d.name)}${r ? `<a class="rlink" href="${RECIPE_APP}#/r/${r.id}">レシピを見る</a>` : ''}</span>${s && s.n > 1 ? `<button class="past chip" data-q="${esc(d.name)}">これまで${s.n}回</button>` : ''}</li>`; }).join('')}</ul>
     ${m.comment ? `<div class="comment">${esc(m.comment)}</div>` : ''}
     <div class="actions"><button class="btn pri" id="edit">編集</button><button class="btn" id="again">この献立をもう一度記録</button><button class="btn del" id="rm">削除</button></div>
   </div>`;
@@ -290,13 +307,13 @@ function viewDetail(id) {
 // ---------------------------------------------------------------
 // 入力・編集
 // ---------------------------------------------------------------
-const newDraft = () => ({ id: null, date: today(), dishes: [{ name: '', cat: '主菜' }], comment: '', photo_path: null, orig_path: null, file: null, preview: null });
-const editDraft = m => ({ id: m.id, date: m.eaten_on, dishes: m.dishes.length ? m.dishes.map(d => ({ ...d })) : [{ name: '', cat: '主菜' }],
+const newDraft = () => ({ id: null, date: today(), slot: autoSlot(), dishes: [{ name: '', cat: '主菜' }], comment: '', photo_path: null, orig_path: null, file: null, preview: null });
+const editDraft = m => ({ id: m.id, date: m.eaten_on, slot: m.meal_slot || '', dishes: m.dishes.length ? m.dishes.map(d => ({ ...d })) : [{ name: '', cat: '主菜' }],
   comment: m.comment || '', photo_path: m.photo_path, orig_path: m.photo_path, file: null, preview: null });
 
 function viewForm() {
   const d = draft, isEdit = !!d.id;
-  const names = [...dishStats().keys()];
+  const names = [...new Set([...dishStats().keys(), ...state.recipes.map(r => r.title)])];
   const photoHtml = d.preview ? `<img src="${d.preview}" alt="選んだ写真">`
     : d.photo_path ? `<img data-path="${esc(photoFull(d.photo_path))}" alt="今の写真">` : '<span>写真はまだありません</span>';
   app.innerHTML = `<div class="bar"><button class="btn" id="cancel">キャンセル</button><h1>${isEdit ? '記録を編集' : 'ごはんを記録'}</h1><button class="btn pri" id="save">保存</button></div>
@@ -306,11 +323,14 @@ function viewForm() {
     ${d.preview || d.photo_path ? '<button class="rmphoto" id="rmPhoto">写真を外す</button>' : ''}
   </div>
   <label class="f" for="date">日付</label><input class="in" type="date" id="date" value="${d.date}">
+  <div class="seg slots" role="group" aria-label="朝・昼・晩・間食">${['朝', '昼', '晩', '間食'].map(s =>
+    `<button data-slot="${s}" aria-pressed="${d.slot === s}">${s}</button>`).join('')}</div>
   <label class="f">料理名と分類</label>
   <div id="dishes">${d.dishes.map((x, i) => `<div class="dish">
     <input class="in" list="names" data-i="${i}" data-k="name" value="${esc(x.name)}" placeholder="例：肉じゃが" enterkeyhint="next">
     <select class="in" data-i="${i}" data-k="cat">${CATS.map(c => `<option ${c === x.cat ? 'selected' : ''}>${c}</option>`).join('')}</select>
-    <button data-rm="${i}" aria-label="この料理を消す" ${d.dishes.length < 2 ? 'disabled' : ''}>×</button></div>`).join('')}</div>
+    <button data-rm="${i}" aria-label="この料理を消す" ${d.dishes.length < 2 ? 'disabled' : ''}>×</button>
+    <div class="linkbox" data-lb="${i}">${linkHtml(x, i)}</div></div>`).join('')}</div>
   <datalist id="names">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
   <button class="add" id="addDish">＋ 料理を追加</button>
   <label class="f" for="comment">コメント</label>
@@ -321,10 +341,27 @@ function viewForm() {
     d.comment = $('#comment').value;
     app.querySelectorAll('#dishes [data-k]').forEach(el => d.dishes[el.dataset.i][el.dataset.k] = el.value);
   };
-  // 前に入れたことのある料理名なら、分類も前回と同じにする
+  // 料理名を入れたとき：前に入れたことのある料理なら分類も前回と同じに、
+  // 定番レシピと同じ名前なら「つくった」連携を付ける
   app.querySelectorAll('#dishes input[data-k=name]').forEach(el => el.onchange = () => {
-    const s = dishStats().get(el.value.trim());
-    if (s) { d.dishes[el.dataset.i].cat = s.cat; el.nextElementSibling.value = s.cat; }
+    sync();
+    const x = d.dishes[el.dataset.i];
+    const s = dishStats().get(x.name.trim());
+    const r = recipeByName(x.name);
+    if (s) x.cat = s.cat; else if (r && CATS.includes(r.category)) x.cat = r.category;
+    x.recipe_id = r ? r.id : null;
+    el.nextElementSibling.value = x.cat;
+    app.querySelector(`[data-lb="${el.dataset.i}"]`).innerHTML = linkHtml(x, el.dataset.i);
+  });
+  $('#dishes').addEventListener('change', e => {
+    const cb = e.target.closest('[data-link]'); if (!cb) return;
+    sync();
+    const x = d.dishes[cb.dataset.link];
+    x.recipe_id = cb.checked ? recipeByName(x.name)?.id ?? null : null;
+  });
+  app.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => {
+    sync(); d.slot = d.slot === b.dataset.slot ? '' : b.dataset.slot;
+    app.querySelectorAll('[data-slot]').forEach(x => x.setAttribute('aria-pressed', x.dataset.slot === d.slot));
   });
   $('#camBtn').onclick = () => { sync(); $('#cam').click(); };
   $('#libBtn').onclick = () => { sync(); $('#lib').click(); };
@@ -336,6 +373,12 @@ function viewForm() {
   app.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { sync(); d.dishes.splice(+b.dataset.rm, 1); viewForm(); hydrateImages(); });
   $('#cancel').onclick = () => { clearPick(); const id = d.id; draft = null; go(id ? `#/m/${id}` : '#/'); };
   $('#save').onclick = e => { sync(); saveMeal(e.currentTarget); };
+}
+
+function linkHtml(x, i) {
+  const r = recipeByName(x.name);
+  return r ? `<label class="link"><input type="checkbox" data-link="${i}" ${x.recipe_id === r.id ? 'checked' : ''}>
+    定番レシピ「${esc(r.title)}」に「つくった」を付ける</label>` : '';
 }
 
 function clearPick() {
@@ -356,7 +399,11 @@ $('#lib').onchange = onPick;
 
 async function saveMeal(btn) {
   const d = draft;
-  const dishes = d.dishes.map(x => ({ name: x.name.trim(), cat: x.cat })).filter(x => x.name);
+  const dishes = d.dishes.map(x => {
+    const name = x.name.trim();
+    const r = x.recipe_id && recipeByName(name)?.id === x.recipe_id;   // 名前を変えたら連携は外れる
+    return r ? { name, cat: x.cat, recipe_id: x.recipe_id } : { name, cat: x.cat };
+  }).filter(x => x.name);
   if (!d.file && !d.photo_path && !dishes.length) { toast('写真か料理名を入れてください'); return; }
   if (!navigator.onLine) { toast('オフラインでは保存できません。電波の良いところでもう一度お試しください'); return; }
   btn.disabled = true; btn.textContent = '保存中…';
@@ -372,7 +419,7 @@ async function saveMeal(btn) {
         if (up.error) throw up.error;
       }
     }
-    const { error } = await sb.from('meals').upsert({ id, eaten_on: d.date, photo_path: path, dishes, comment: d.comment.trim() || null });
+    const { error } = await sb.from('meals').upsert({ id, eaten_on: d.date, meal_slot: d.slot || null, photo_path: path, dishes, comment: d.comment.trim() || null });
     if (error) throw error;
     if (d.orig_path && d.orig_path !== path) await sb.storage.from(BUCKET).remove([photoFull(d.orig_path), photoThumb(d.orig_path)]);
     clearPick(); draft = null;

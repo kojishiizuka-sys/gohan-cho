@@ -1,6 +1,6 @@
 // オフラインでも開けるように、画面のファイルを保存しておく
 // ファイルを更新したら CACHE の番号を上げてください
-const CACHE = 'gohan-cho-v2';
+const CACHE = 'gohan-cho-v3';
 const ASSETS = [
   './',
   './index.html',
